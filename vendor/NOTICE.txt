@@ -1,0 +1,10 @@
+This folder vendors pitch detection code for the static page.
+
+pitchy 4.1.0
+https://github.com/ianprime0509/pitchy
+MIT License
+Copyright Ian Johnson
+
+fft.js 4.0.4
+https://github.com/indutny/fft.js
+MIT License

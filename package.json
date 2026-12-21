@@ -1,0 +1,9 @@
+{
+  "name": "noobsinger",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/pitch.test.mjs",
+    "start": "npx --yes serve ."
+  }
+}

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>noobSinger 音阶音准</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <p class="eyebrow">每日练声</p>
+    <h1>音阶音准</h1>
+    <p class="lead">先听参考音，再唱住。每个音稳住并落在容差内，就算通过。</p>
+  </header>
+
+  <main>
+    <section class="card" id="setup-card">
+      <label class="field">
+        起始音
+        <select id="start-note"></select>
+      </label>
+      <p class="hint">默认 C4。男声可以从更低的音开始。建议戴耳机，避免参考音灌进麦克风。</p>
+      <p class="hint" id="scale-preview"></p>
+      <div class="actions">
+        <button type="button" class="primary" id="start-btn">开始测试</button>
+        <button type="button" id="stop-btn" hidden>停止</button>
+      </div>
+      <p class="status" id="status">点开始后，浏览器会请求麦克风。</p>
+    </section>
+
+    <section class="card live" id="live-card" hidden>
+      <p class="step" id="step-label">准备</p>
+      <p class="target" id="target-label">—</p>
+      <p class="heard" id="heard-label">等待发声</p>
+      <div class="meter" aria-hidden="true">
+        <div class="meter-track">
+          <div class="meter-center"></div>
+          <div class="meter-needle" id="needle"></div>
+        </div>
+        <div class="meter-scale"><span>偏低</span><span>准</span><span>偏高</span></div>
+      </div>
+      <p class="cents" id="cents-label">偏差 —</p>
+      <ol class="dots" id="dots"></ol>
+    </section>
+
+    <section class="card" id="result-card" hidden>
+      <h2>这一轮</h2>
+      <p id="summary-line"></p>
+      <ol id="result-list"></ol>
+      <button type="button" class="primary" id="again-btn">再测一轮</button>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
