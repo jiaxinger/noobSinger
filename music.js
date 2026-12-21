@@ -11,8 +11,11 @@ export const MIN_CLARITY = 0.82;
 export const MIN_RMS = 0.008;
 export const SAMPLE_MS = 40;
 
+export const DEFAULT_START_MIDI = 48;
+export const MIN_VOICED_MS = 240;
+
 export const START_NOTES = [];
-for (let midi = 48; midi <= 72; midi += 1) {
+for (let midi = 40; midi <= 67; midi += 1) {
   START_NOTES.push({ midi, name: midiToName(midi) });
 }
 
@@ -81,12 +84,12 @@ export function scoreNote(samples, targetFreq) {
   }
   const centsList = voiced.map((s) => centsOff(s.freq, targetFreq));
   const mid = median(centsList);
-  const inTuneMs = voiced.filter((s) => Math.abs(centsOff(s.freq, targetFreq)) <= PASS_CENTS).length * SAMPLE_MS;
-  if (Math.abs(mid) <= PASS_CENTS && inTuneMs >= HOLD_MS) {
-    return { passed: true, cents: mid, reason: "", inTuneMs };
+  const voicedMs = voiced.length * SAMPLE_MS;
+  if (Math.abs(mid) <= PASS_CENTS && voicedMs >= MIN_VOICED_MS) {
+    return { passed: true, cents: mid, reason: "", inTuneMs: voicedMs };
   }
-  if (inTuneMs > 0 && Math.abs(mid) <= PASS_CENTS) {
-    return { passed: false, cents: mid, reason: "唱到了，但没有稳住", inTuneMs };
+  if (Math.abs(mid) <= PASS_CENTS) {
+    return { passed: false, cents: mid, reason: "唱到了，但太短", inTuneMs: voicedMs };
   }
-  return { passed: false, cents: mid, reason: "偏了", inTuneMs };
+  return { passed: false, cents: mid, reason: "偏了", inTuneMs: voicedMs };
 }

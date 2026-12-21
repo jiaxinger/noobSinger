@@ -7,6 +7,7 @@ import {
   REF_MS,
   GAP_MS,
   SAMPLE_MS,
+  DEFAULT_START_MIDI,
   START_NOTES,
   centsOff,
   judgeSample,
@@ -16,7 +17,7 @@ import {
 } from "./music.js";
 
 const STORE_KEY = "noobsinger-pitch-v1";
-const BUFFER = 2048;
+const BUFFER = 4096;
 
 const startSelect = document.getElementById("start-note");
 const scalePreview = document.getElementById("scale-preview");
@@ -59,7 +60,12 @@ function savePrefs( partial ) {
 }
 
 function fillStartNotes() {
-  const saved = Number(loadPrefs().startMidi) || 60;
+  const prefs = loadPrefs();
+  let saved = Number(prefs.startMidi);
+  if (!prefs.rangeV2 || !saved) {
+    saved = DEFAULT_START_MIDI;
+    savePrefs({ startMidi: saved, rangeV2: true });
+  }
   startSelect.innerHTML = START_NOTES.map((n) => {
     const selected = n.midi === saved ? " selected" : "";
     return `<option value="${n.midi}"${selected}>${n.name}</option>`;

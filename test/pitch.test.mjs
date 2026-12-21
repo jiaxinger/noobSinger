@@ -46,6 +46,27 @@ test("a note held near the target passes even if the best frame is not shown alo
   assert.ok(Math.abs(scored.cents + 12) < 1);
 });
 
+test("a short in-tune median still passes", () => {
+  const target = midiToFreq(72);
+  const samples = [];
+  for (let i = 0; i < 8; i += 1) {
+    samples.push({
+      freq: target * 2 ** (16 / 1200),
+      clarity: 0.9,
+      rms: 0.05,
+    });
+  }
+  const scored = scoreNote(samples, target);
+  assert.equal(scored.passed, true);
+  assert.ok(Math.abs(scored.cents - 16) < 1);
+});
+
+test("C3 major scale stays inside a speaking range", () => {
+  const scale = majorScale(48);
+  assert.equal(scale[0].name, "C3");
+  assert.equal(scale[7].name, "C4");
+});
+
 test("a brief in-tune flash does not pass if the median is off", () => {
   const target = midiToFreq(67);
   const samples = [];
