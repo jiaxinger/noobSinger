@@ -1,21 +1,22 @@
 import { PitchDetector } from "./vendor/pitchy.mjs";
 import {
-  HOLD_MS,
+  MIN_CLARITY,
+  MIN_RMS,
   NOTE_TIMEOUT_MS,
   PASS_CENTS,
   REF_MS,
   GAP_MS,
+  SAMPLE_MS,
   START_NOTES,
   centsOff,
   judgeSample,
   majorScale,
   nearestNote,
+  scoreNote,
 } from "./music.js";
 
 const STORE_KEY = "noobsinger-pitch-v1";
 const BUFFER = 2048;
-const MIN_CLARITY = 0.9;
-const MIN_RMS = 0.01;
 
 const startSelect = document.getElementById("start-note");
 const scalePreview = document.getElementById("scale-preview");
@@ -122,18 +123,40 @@ async function ensureAudio() {
 
 function playTone(freq, ms) {
   return new Promise((resolve) => {
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.18, audioCtx.currentTime + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + ms / 1000);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + ms / 1000 + 0.02);
-    osc.onended = resolve;
+    const now = audioCtx.currentTime;
+    const dur = ms / 1000;
+    const master = audioCtx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.exponentialRampToValueAtTime(0.42, now + 0.012);
+    master.gain.exponentialRampToValueAtTime(0.16, now + 0.18);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    master.connect(audioCtx.destination);
+
+    const harmonics = [1, 2, 3, 4, 5, 6, 8];
+    const amps = [1, 0.46, 0.24, 0.14, 0.08, 0.05, 0.025];
+    harmonics.forEach((harmonic, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = i === 0 ? "triangle" : "sine";
+      osc.frequency.value = freq * harmonic;
+      gain.gain.value = amps[i];
+      osc.connect(gain);
+      gain.connect(master);
+      osc.start(now);
+      osc.stop(now + dur + 0.04);
+      if (i === 0) osc.onended = resolve;
+    });
+
+    const hammer = audioCtx.createBufferSource();
+    const noise = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * 0.03), audioCtx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    hammer.buffer = noise;
+    const hammerGain = audioCtx.createGain();
+    hammerGain.gain.value = 0.05;
+    hammer.connect(hammerGain);
+    hammerGain.connect(master);
+    hammer.start(now);
   });
 }
 
@@ -174,35 +197,33 @@ function updateLive(note, sample) {
 
 async function listenForNote(note) {
   const started = performance.now();
-  let holdStart = 0;
-  let bestAbs = Infinity;
-  let bestCents = null;
+  const samples = [];
   while (running && performance.now() - started < NOTE_TIMEOUT_MS) {
     const sample = latest;
-    const judged = updateLive(note, sample);
-    if (judged.heard && sample.rms >= MIN_RMS && judged.cents != null) {
-      const abs = Math.abs(judged.cents);
-      if (abs < bestAbs) {
-        bestAbs = abs;
-        bestCents = judged.cents;
-      }
-      if (judged.inTune) {
-        if (!holdStart) holdStart = performance.now();
-        if (performance.now() - holdStart >= HOLD_MS) {
-          return { passed: true, cents: judged.cents, heard: nearestNote(sample.freq).name };
-        }
-      } else {
-        holdStart = 0;
-      }
-    } else {
-      holdStart = 0;
+    updateLive(note, sample);
+    samples.push({
+      t: performance.now(),
+      freq: sample.freq,
+      clarity: sample.clarity,
+      rms: sample.rms,
+    });
+    const scored = scoreNote(samples, note.freq);
+    if (scored.passed) {
+      return {
+        passed: true,
+        cents: scored.cents,
+        reason: "",
+        heard: nearestNote(note.freq * 2 ** (scored.cents / 1200)).name,
+      };
     }
-    await wait(40);
+    await wait(SAMPLE_MS);
   }
+  const scored = scoreNote(samples, note.freq);
   return {
     passed: false,
-    cents: bestCents,
-    heard: bestCents == null ? "" : nearestNote(note.freq * 2 ** (bestCents / 1200)).name,
+    cents: scored.cents,
+    reason: scored.reason,
+    heard: scored.cents == null ? "" : nearestNote(note.freq * 2 ** (scored.cents / 1200)).name,
   };
 }
 
@@ -219,7 +240,8 @@ function showResults(results) {
     const mark = r.passed ? "过了" : "还没";
     const cls = r.passed ? "ok" : "bad";
     const detail = r.cents == null ? "没有采到" : `${r.cents > 0 ? "+" : ""}${r.cents.toFixed(0)} 音分`;
-    return `<li><span class="${cls}">${r.solfege} ${r.name} ${mark}</span> · ${detail}</li>`;
+    const reason = !r.passed && r.reason ? ` · ${r.reason}` : "";
+    return `<li><span class="${cls}">${r.solfege} ${r.name} ${mark}</span> · ${detail}${reason}</li>`;
   }).join("");
   liveCard.hidden = true;
   resultCard.hidden = false;

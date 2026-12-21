@@ -7,6 +7,7 @@ import {
   majorScale,
   midiToFreq,
   midiToName,
+  scoreNote,
 } from "../music.js";
 
 test("C4 is 261.63 Hz and named C4", () => {
@@ -27,6 +28,38 @@ test("50 cents around the target counts as in tune", () => {
   assert.equal(judgeSample(sharp, 0.95, target).inTune, true);
   assert.equal(judgeSample(tooSharp, 0.95, target).inTune, false);
   assert.ok(Math.abs(centsOff(sharp, target) - 40) < 0.01);
+});
+
+test("a note held near the target passes even if the best frame is not shown alone", () => {
+  const target = midiToFreq(60);
+  const samples = [];
+  for (let i = 0; i < 16; i += 1) {
+    const cents = i === 3 ? -17 : -12;
+    samples.push({
+      freq: target * 2 ** (cents / 1200),
+      clarity: 0.9,
+      rms: 0.05,
+    });
+  }
+  const scored = scoreNote(samples, target);
+  assert.equal(scored.passed, true);
+  assert.ok(Math.abs(scored.cents + 12) < 1);
+});
+
+test("a brief in-tune flash does not pass if the median is off", () => {
+  const target = midiToFreq(67);
+  const samples = [];
+  for (let i = 0; i < 20; i += 1) {
+    const cents = i === 0 ? -8 : -125;
+    samples.push({
+      freq: target * 2 ** (cents / 1200),
+      clarity: 0.9,
+      rms: 0.05,
+    });
+  }
+  const scored = scoreNote(samples, target);
+  assert.equal(scored.passed, false);
+  assert.ok(scored.cents < -100);
 });
 
 test("pitchy detects a 440 Hz sine", () => {

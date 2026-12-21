@@ -5,8 +5,11 @@ export const A4 = 440;
 export const PASS_CENTS = 50;
 export const HOLD_MS = 400;
 export const NOTE_TIMEOUT_MS = 5000;
-export const REF_MS = 800;
+export const REF_MS = 1400;
 export const GAP_MS = 280;
+export const MIN_CLARITY = 0.82;
+export const MIN_RMS = 0.008;
+export const SAMPLE_MS = 40;
 
 export const START_NOTES = [];
 for (let midi = 48; midi <= 72; midi += 1) {
@@ -49,7 +52,7 @@ export function majorScale(startMidi) {
   });
 }
 
-export function judgeSample(freq, clarity, targetFreq, minClarity = 0.9) {
+export function judgeSample(freq, clarity, targetFreq, minClarity = MIN_CLARITY) {
   if (!freq || clarity < minClarity) {
     return { heard: false, inTune: false, cents: null, octaveOff: false };
   }
@@ -62,4 +65,28 @@ export function judgeSample(freq, clarity, targetFreq, minClarity = 0.9) {
     cents,
     octaveOff,
   };
+}
+
+export function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+export function scoreNote(samples, targetFreq) {
+  const voiced = samples.filter((s) => s.freq && s.clarity >= MIN_CLARITY && s.rms >= MIN_RMS);
+  if (!voiced.length) {
+    return { passed: false, cents: null, reason: "没有唱出来", inTuneMs: 0 };
+  }
+  const centsList = voiced.map((s) => centsOff(s.freq, targetFreq));
+  const mid = median(centsList);
+  const inTuneMs = voiced.filter((s) => Math.abs(centsOff(s.freq, targetFreq)) <= PASS_CENTS).length * SAMPLE_MS;
+  if (Math.abs(mid) <= PASS_CENTS && inTuneMs >= HOLD_MS) {
+    return { passed: true, cents: mid, reason: "", inTuneMs };
+  }
+  if (inTuneMs > 0 && Math.abs(mid) <= PASS_CENTS) {
+    return { passed: false, cents: mid, reason: "唱到了，但没有稳住", inTuneMs };
+  }
+  return { passed: false, cents: mid, reason: "偏了", inTuneMs };
 }
