@@ -77,38 +77,41 @@ export function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-export const SI_GAP_MS = 700;
+export const SI_GAP_MS = 1800;
 export const SI_MAX_MS = 60000;
+export const SI_MIN_RMS = 0.0025;
 
 export function analyzeLongSi(samples, targetFreq) {
-  const voiced = samples.filter((s) => s.freq && s.clarity >= MIN_CLARITY && s.rms >= MIN_RMS && s.t != null);
-  if (voiced.length < 3) {
+  const sounding = samples.filter((s) => s.rms >= SI_MIN_RMS && s.t != null);
+  if (sounding.length < 3) {
     return { heard: false, seconds: 0, lastT: 0 };
   }
-  const anchorCount = Math.min(voiced.length, 5);
-  const anchorFreq = median(voiced.slice(0, anchorCount).map((s) => s.freq));
-  const anchorRms = median(voiced.slice(0, anchorCount).map((s) => s.rms));
-  const cents = voiced.map((s) => centsOff(s.freq, anchorFreq));
-  const ratios = voiced.map((_, i) => {
-    const slice = voiced.slice(Math.max(0, i - 4), i + 1);
+  const pitched = sounding.filter((s) => s.freq && s.clarity >= 0.65);
+  const anchorRms = median(sounding.slice(0, Math.min(sounding.length, 5)).map((s) => s.rms));
+  const ratios = sounding.map((_, i) => {
+    const slice = sounding.slice(Math.max(0, i - 4), i + 1);
     return median(slice.map((s) => s.rms)) / anchorRms;
   });
   const endRatio = median(ratios.slice(-5));
-  const totalMs = Math.max(0, voiced[voiced.length - 1].t - voiced[0].t);
+  const totalMs = Math.max(0, sounding[sounding.length - 1].t - sounding[0].t);
   let volume = "音量大致稳住";
-  if (endRatio < 0.6) volume = "后段变轻了";
-  else if (endRatio > 1.5) volume = "后段变响了";
+  if (endRatio < 0.45) volume = "后段变轻了";
+  else if (endRatio > 1.8) volume = "后段变响了";
+  const anchorFreq = pitched.length
+    ? median(pitched.slice(0, Math.min(pitched.length, 5)).map((s) => s.freq))
+    : null;
+  const cents = anchorFreq ? pitched.map((s) => centsOff(s.freq, anchorFreq)) : [];
   return {
     heard: true,
     seconds: totalMs / 1000,
-    lastT: voiced[voiced.length - 1].t,
+    lastT: sounding[sounding.length - 1].t,
     anchorFreq,
-    medianCents: median(cents),
-    maxCents: Math.max(...cents.map((n) => Math.abs(n))),
-    currentCents: cents[cents.length - 1],
+    medianCents: cents.length ? median(cents) : null,
+    maxCents: cents.length ? Math.max(...cents.map((n) => Math.abs(n))) : null,
+    currentCents: cents.length ? cents[cents.length - 1] : null,
     currentRatio: ratios[ratios.length - 1],
     endRatio,
-    pianoCents: targetFreq ? centsOff(anchorFreq, targetFreq) : null,
+    pianoCents: targetFreq && anchorFreq ? centsOff(anchorFreq, targetFreq) : null,
     volume,
   };
 }

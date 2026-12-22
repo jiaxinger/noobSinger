@@ -103,6 +103,22 @@ test("long si reports length and a softer ending", () => {
   assert.ok(report.maxCents < 5);
 });
 
+test("long si keeps a quieter stretch instead of cutting it off", () => {
+  const freq = midiToFreq(48);
+  const samples = [];
+  for (let i = 0; i < 30; i += 1) {
+    samples.push({
+      t: i * 40,
+      freq,
+      clarity: i % 4 === 0 ? 0.4 : 0.9,
+      rms: i < 20 ? 0.02 : 0.003,
+    });
+  }
+  const report = analyzeLongSi(samples);
+  assert.equal(report.heard, true);
+  assert.ok(report.seconds > 1.0);
+});
+
 test("long si ignores silence", () => {
   assert.equal(analyzeLongSi([]).heard, false);
 });

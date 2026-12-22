@@ -368,16 +368,21 @@ function updateSiLive(report) {
     return;
   }
   targetLabel.textContent = formatSeconds(report.seconds);
-  heardLabel.textContent = nearestNote(report.anchorFreq).name;
+  heardLabel.textContent = report.anchorFreq ? nearestNote(report.anchorFreq).name : "在唱";
   const cents = report.currentCents;
-  const shown = Math.max(-100, Math.min(100, cents));
-  needle.style.left = `${50 + shown / 2}%`;
-  needle.style.background = Math.abs(cents) <= PASS_CENTS ? "var(--good)" : "var(--bad)";
-  const dir = cents > 8 ? "音高偏高" : cents < -8 ? "音高偏低" : "音高稳住";
-  centsLabel.textContent = `${dir} ${signedCents(cents)}`;
+  if (cents == null) {
+    centsLabel.textContent = "音高还在测";
+    needle.style.left = "50%";
+  } else {
+    const shown = Math.max(-100, Math.min(100, cents));
+    needle.style.left = `${50 + shown / 2}%`;
+    needle.style.background = Math.abs(cents) <= PASS_CENTS ? "var(--good)" : "var(--bad)";
+    const dir = cents > 8 ? "音高偏高" : cents < -8 ? "音高偏低" : "音高稳住";
+    centsLabel.textContent = `${dir} ${signedCents(cents)}`;
+  }
   const ratio = Math.max(0.25, Math.min(2.5, report.currentRatio || 1));
   volumeFill.style.width = `${((ratio - 0.25) / 2.25) * 100}%`;
-  volumeFill.style.background = report.currentRatio < 0.6 || report.currentRatio > 1.5 ? "var(--warn)" : "var(--good)";
+  volumeFill.style.background = "var(--good)";
 }
 
 function showSiResult(report) {
@@ -393,7 +398,7 @@ function showSiResult(report) {
   }
   summaryLine.textContent = `丝唱了 ${formatSeconds(report.seconds)}。${report.volume}。`;
   resultList.innerHTML = [
-    `<li>音高中位偏离 ${signedCents(report.medianCents)}，最大 ${Math.abs(report.maxCents).toFixed(0)} 音分</li>`,
+    `<li>音高中位偏离 ${signedCents(report.medianCents)}，最大 ${report.maxCents == null ? "—" : Math.abs(report.maxCents).toFixed(0)} 音分</li>`,
     `<li>结束时音量是起音的 ${report.endRatio.toFixed(1)} 倍</li>`,
   ].join("");
   savePrefs({ lastSi: { seconds: report.seconds, maxCents: report.maxCents, at: Date.now() } });
