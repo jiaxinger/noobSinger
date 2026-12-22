@@ -7,6 +7,7 @@ import {
   majorScale,
   midiToFreq,
   midiToName,
+  analyzeLongSi,
   scoreNote,
 } from "../music.js";
 
@@ -81,6 +82,29 @@ test("a brief in-tune flash does not pass if the median is off", () => {
   const scored = scoreNote(samples, target);
   assert.equal(scored.passed, false);
   assert.ok(scored.cents < -100);
+});
+
+test("long si reports length and a softer ending", () => {
+  const freq = midiToFreq(48);
+  const samples = [];
+  for (let i = 0; i < 40; i += 1) {
+    samples.push({
+      t: i * 40,
+      freq,
+      clarity: 0.9,
+      rms: i < 30 ? 0.05 : 0.02,
+    });
+  }
+  const report = analyzeLongSi(samples, freq);
+  assert.equal(report.heard, true);
+  assert.ok(report.seconds > 1.4 && report.seconds < 1.7);
+  assert.equal(report.volume, "后段变轻了");
+  assert.ok(Math.abs(report.pianoCents) < 1);
+  assert.ok(report.maxCents < 5);
+});
+
+test("long si ignores silence", () => {
+  assert.equal(analyzeLongSi([]).heard, false);
 });
 
 test("pitchy detects a 440 Hz sine", () => {

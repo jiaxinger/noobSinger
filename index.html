@@ -3,26 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>noobSinger 音阶音准</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <title>noobSinger 每日练声</title>
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header>
     <p class="eyebrow">每日练声</p>
-    <h1>音阶音准</h1>
-    <p class="lead">先听钢琴示范音，再唱住。按你唱到的音高来判，不只看最准的一瞬。</p>
+    <h1 id="page-title">长丝</h1>
+    <p class="lead" id="page-lead">第一步练气息。先听钢琴，再用尽量一样的音高和音量，把「丝」唱长。</p>
   </header>
 
   <main>
+    <nav class="tabs">
+      <button type="button" id="tab-si" class="on">1 长丝</button>
+      <button type="button" id="tab-scale">2 音阶</button>
+    </nav>
     <section class="card" id="setup-card">
       <label class="field">
         起始音
         <select id="start-note"></select>
       </label>
-      <p class="hint">默认从 C3 唱到 C4。上一版从 C4 唱到 C5，太高了。建议戴耳机。</p>
-      <p class="hint" id="scale-preview"></p>
+      <p class="hint" id="setup-hint">用这个音起音。要唱出声音，不要只吹气。建议戴耳机。</p>
+      <p class="hint" id="scale-preview" hidden></p>
       <div class="actions">
-        <button type="button" class="primary" id="start-btn">开始测试</button>
+        <button type="button" class="primary" id="start-btn">开始长丝</button>
         <button type="button" id="stop-btn" hidden>停止</button>
       </div>
       <p class="status" id="status">点开始后，浏览器会请求麦克风。</p>
@@ -40,6 +44,10 @@
         <div class="meter-scale"><span>偏低</span><span>准</span><span>偏高</span></div>
       </div>
       <p class="cents" id="cents-label">偏差 —</p>
+      <div class="volume" id="volume-wrap" hidden>
+        <div class="volume-track"><div id="volume-fill"></div><div class="volume-mark"></div></div>
+        <div class="meter-scale"><span>轻了</span><span>起始音量</span><span>响了</span></div>
+      </div>
       <ol class="dots" id="dots"></ol>
     </section>
 
@@ -51,6 +59,6 @@
     </section>
   </main>
 
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>

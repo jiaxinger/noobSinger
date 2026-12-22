@@ -12,13 +12,24 @@ import {
   centsOff,
   judgeSample,
   majorScale,
+  midiToFreq,
   nearestNote,
+  analyzeLongSi,
   scoreNote,
+  SI_GAP_MS,
+  SI_MAX_MS,
 } from "./music.js";
 
 const STORE_KEY = "noobsinger-pitch-v1";
 const BUFFER = 4096;
 
+const tabSi = document.getElementById("tab-si");
+const tabScale = document.getElementById("tab-scale");
+const pageTitle = document.getElementById("page-title");
+const pageLead = document.getElementById("page-lead");
+const setupHint = document.getElementById("setup-hint");
+const volumeWrap = document.getElementById("volume-wrap");
+const volumeFill = document.getElementById("volume-fill");
 const startSelect = document.getElementById("start-note");
 const scalePreview = document.getElementById("scale-preview");
 const startBtn = document.getElementById("start-btn");
@@ -42,6 +53,7 @@ let micStream = null;
 let analyser = null;
 let detector = null;
 let timeBuf = null;
+let mode = "si";
 let running = false;
 let rafId = 0;
 let latest = { freq: 0, clarity: 0, rms: 0 };
@@ -80,6 +92,28 @@ function currentScale() {
 function renderPreview() {
   const scale = currentScale();
   scalePreview.textContent = "这一轮：" + scale.map((n) => `${n.solfege} ${n.name}`).join("  ");
+}
+
+function showMode(next) {
+  if (running) stopTest();
+  mode = next;
+  const si = next === "si";
+  tabSi.className = si ? "on" : "";
+  tabScale.className = si ? "" : "on";
+  pageTitle.textContent = si ? "长丝" : "音阶音准";
+  pageLead.textContent = si
+    ? "第一步练气息。先听钢琴，再用尽量一样的音高和音量，把「丝」唱长。"
+    : "先听钢琴示范音，再唱住。按你唱到的音高来判，不只看最准的一瞬。";
+  setupHint.textContent = si
+    ? "用这个音起音。要唱出声音，不要只吹气。建议戴耳机。"
+    : "默认从 C3 唱到 C4。建议戴耳机。";
+  scalePreview.hidden = si;
+  startBtn.textContent = si ? "开始长丝" : "开始音阶";
+  volumeWrap.hidden = true;
+  dots.hidden = si;
+  resultCard.hidden = true;
+  liveCard.hidden = true;
+  setStatus(si ? "点开始后，先听钢琴，再唱丝。" : "点开始后，浏览器会请求麦克风。");
 }
 
 function setStatus(text) {
@@ -309,15 +343,133 @@ async function runTest() {
   }
 }
 
+function formatSeconds(n) {
+  return `${n.toFixed(1)} 秒`;
+}
+
+function signedCents(n) {
+  if (n == null || Number.isNaN(n)) return "—";
+  return `${n > 0 ? "+" : ""}${n.toFixed(0)} 音分`;
+}
+
+function updateSiLive(report) {
+  targetLabel.textContent = "丝";
+  if (!report.heard) {
+    heardLabel.textContent = "等待发声";
+    centsLabel.textContent = "先稳住起音";
+    volumeFill.style.width = "0%";
+    return;
+  }
+  targetLabel.textContent = formatSeconds(report.seconds);
+  heardLabel.textContent = nearestNote(report.anchorFreq).name;
+  const cents = report.currentCents;
+  const shown = Math.max(-100, Math.min(100, cents));
+  needle.style.left = `${50 + shown / 2}%`;
+  needle.style.background = Math.abs(cents) <= PASS_CENTS ? "var(--good)" : "var(--bad)";
+  const dir = cents > 8 ? "音高偏高" : cents < -8 ? "音高偏低" : "音高稳住";
+  centsLabel.textContent = `${dir} ${signedCents(cents)}`;
+  const ratio = Math.max(0.25, Math.min(2.5, report.currentRatio || 1));
+  volumeFill.style.width = `${((ratio - 0.25) / 2.25) * 100}%`;
+  volumeFill.style.background = report.currentRatio < 0.6 || report.currentRatio > 1.5 ? "var(--warn)" : "var(--good)";
+}
+
+function showSiResult(report, targetFreq) {
+  liveCard.hidden = true;
+  resultCard.hidden = false;
+  setupCard.hidden = false;
+  startBtn.hidden = false;
+  stopBtn.hidden = true;
+  if (!report.heard) {
+    summaryLine.textContent = "没有唱出来。丝要带上声音，不要只吹气。";
+    resultList.innerHTML = "";
+    return;
+  }
+  const note = nearestNote(report.anchorFreq).name;
+  const piano = report.pianoCents == null ? "" : `起音比钢琴 ${signedCents(report.pianoCents)}。`;
+  summaryLine.textContent = `丝唱了 ${formatSeconds(report.seconds)}。${report.volume}。${piano}`;
+  resultList.innerHTML = [
+    `<li>起音 ${note}</li>`,
+    `<li>音高中位偏离 ${signedCents(report.medianCents)}，最大 ${Math.abs(report.maxCents).toFixed(0)} 音分</li>`,
+    `<li>结束时音量是起音的 ${report.endRatio.toFixed(1)} 倍</li>`,
+  ].join("");
+  savePrefs({ lastSi: { ...report, targetFreq, at: Date.now() } });
+}
+
+async function runLongSi() {
+  resultCard.hidden = true;
+  liveCard.hidden = false;
+  volumeWrap.hidden = false;
+  dots.hidden = true;
+  startBtn.hidden = true;
+  stopBtn.hidden = false;
+  startSelect.disabled = true;
+  const targetFreq = midiToFreq(Number(startSelect.value));
+  const samples = [];
+  try {
+    setStatus("正在打开麦克风…");
+    await ensureAudio();
+    running = true;
+    loopRead();
+    stepLabel.textContent = "气息 · 长丝";
+    targetLabel.textContent = "丝";
+    heardLabel.textContent = "先听钢琴";
+    centsLabel.textContent = "偏差 —";
+    volumeFill.style.width = "0%";
+    setStatus("先听这个音，再按它唱丝。");
+    await playTone(targetFreq, REF_MS);
+    await wait(GAP_MS);
+    if (!running) return;
+    setStatus("唱丝。音高和音量尽量不要变，能多长就多长。");
+    heardLabel.textContent = "请唱丝";
+    const started = performance.now();
+    while (running && performance.now() - started < SI_MAX_MS) {
+      const sample = { ...latest, t: performance.now() };
+      samples.push(sample);
+      const report = analyzeLongSi(samples, targetFreq);
+      updateSiLive(report);
+      const waited = performance.now() - started;
+      if (report.heard && performance.now() - report.lastT > SI_GAP_MS) break;
+      if (!report.heard && waited > 8000) break;
+      await wait(SAMPLE_MS);
+    }
+    if (running) {
+      setStatus("这一次结束。");
+      showSiResult(analyzeLongSi(samples, targetFreq), targetFreq);
+    } else {
+      setStatus("已停止。");
+      liveCard.hidden = true;
+    }
+  } catch (err) {
+    const denied = err && (err.name === "NotAllowedError" || err.name === "NotFoundError");
+    setStatus(denied ? "没有麦克风权限，或找不到麦克风。" : "打不开音频，请换浏览器或检查权限。");
+    liveCard.hidden = true;
+  } finally {
+    running = false;
+    cancelAnimationFrame(rafId);
+    startSelect.disabled = false;
+    startBtn.hidden = false;
+    stopBtn.hidden = true;
+    volumeWrap.hidden = true;
+  }
+}
+
 function stopTest() {
   running = false;
 }
 
+function startCurrent() {
+  if (mode === "si") runLongSi();
+  else runTest();
+}
+
 fillStartNotes();
+showMode("si");
 startSelect.addEventListener("change", () => {
-  savePrefs({ startMidi: Number(startSelect.value) });
+  savePrefs({ startMidi: Number(startSelect.value), rangeV2: true });
   renderPreview();
 });
-startBtn.addEventListener("click", runTest);
-againBtn.addEventListener("click", runTest);
+tabSi.addEventListener("click", () => showMode("si"));
+tabScale.addEventListener("click", () => showMode("scale"));
+startBtn.addEventListener("click", startCurrent);
+againBtn.addEventListener("click", startCurrent);
 stopBtn.addEventListener("click", stopTest);

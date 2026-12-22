@@ -77,6 +77,42 @@ export function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+export const SI_GAP_MS = 700;
+export const SI_MAX_MS = 60000;
+
+export function analyzeLongSi(samples, targetFreq) {
+  const voiced = samples.filter((s) => s.freq && s.clarity >= MIN_CLARITY && s.rms >= MIN_RMS && s.t != null);
+  if (voiced.length < 3) {
+    return { heard: false, seconds: 0, lastT: 0 };
+  }
+  const anchorCount = Math.min(voiced.length, 5);
+  const anchorFreq = median(voiced.slice(0, anchorCount).map((s) => s.freq));
+  const anchorRms = median(voiced.slice(0, anchorCount).map((s) => s.rms));
+  const cents = voiced.map((s) => centsOff(s.freq, anchorFreq));
+  const ratios = voiced.map((_, i) => {
+    const slice = voiced.slice(Math.max(0, i - 4), i + 1);
+    return median(slice.map((s) => s.rms)) / anchorRms;
+  });
+  const endRatio = median(ratios.slice(-5));
+  const totalMs = Math.max(0, voiced[voiced.length - 1].t - voiced[0].t);
+  let volume = "音量大致稳住";
+  if (endRatio < 0.6) volume = "后段变轻了";
+  else if (endRatio > 1.5) volume = "后段变响了";
+  return {
+    heard: true,
+    seconds: totalMs / 1000,
+    lastT: voiced[voiced.length - 1].t,
+    anchorFreq,
+    medianCents: median(cents),
+    maxCents: Math.max(...cents.map((n) => Math.abs(n))),
+    currentCents: cents[cents.length - 1],
+    currentRatio: ratios[ratios.length - 1],
+    endRatio,
+    pianoCents: targetFreq ? centsOff(anchorFreq, targetFreq) : null,
+    volume,
+  };
+}
+
 export function scoreNote(samples, targetFreq) {
   const voiced = samples.filter((s) => s.freq && s.clarity >= MIN_CLARITY && s.rms >= MIN_RMS);
   if (!voiced.length) {
