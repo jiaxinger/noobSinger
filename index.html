@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>noobSinger 每日练声</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <header>
     <p class="eyebrow">每日练声</p>
     <h1 id="page-title">长丝</h1>
-    <p class="lead" id="page-lead">第一步练气息。先听钢琴，再用尽量一样的音高和音量，把「丝」唱长。</p>
+    <p class="lead" id="page-lead">第一步练气息。用尽量一样的音高和音量，把「丝」唱长。音自己定。</p>
   </header>
 
   <main>
@@ -19,11 +19,11 @@
       <button type="button" id="tab-scale">2 音阶</button>
     </nav>
     <section class="card" id="setup-card">
-      <label class="field">
+      <label class="field" id="pitch-field" hidden>
         起始音
         <select id="start-note"></select>
       </label>
-      <p class="hint" id="setup-hint">用这个音起音。要唱出声音，不要只吹气。建议戴耳机。</p>
+      <p class="hint" id="setup-hint">唱出声音，不要只吹气。中途音高和音量尽量别变。</p>
       <p class="hint" id="scale-preview" hidden></p>
       <div class="actions">
         <button type="button" class="primary" id="start-btn">开始长丝</button>
@@ -41,7 +41,7 @@
           <div class="meter-center"></div>
           <div class="meter-needle" id="needle"></div>
         </div>
-        <div class="meter-scale"><span>偏低</span><span>准</span><span>偏高</span></div>
+        <div class="meter-scale"><span id="meter-low">偏低</span><span id="meter-mid">准</span><span id="meter-high">偏高</span></div>
       </div>
       <p class="cents" id="cents-label">偏差 —</p>
       <div class="volume" id="volume-wrap" hidden>
@@ -59,6 +59,6 @@
     </section>
   </main>
 
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>

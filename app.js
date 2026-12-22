@@ -12,7 +12,6 @@ import {
   centsOff,
   judgeSample,
   majorScale,
-  midiToFreq,
   nearestNote,
   analyzeLongSi,
   scoreNote,
@@ -28,6 +27,10 @@ const tabScale = document.getElementById("tab-scale");
 const pageTitle = document.getElementById("page-title");
 const pageLead = document.getElementById("page-lead");
 const setupHint = document.getElementById("setup-hint");
+const pitchField = document.getElementById("pitch-field");
+const meterLow = document.getElementById("meter-low");
+const meterMid = document.getElementById("meter-mid");
+const meterHigh = document.getElementById("meter-high");
 const volumeWrap = document.getElementById("volume-wrap");
 const volumeFill = document.getElementById("volume-fill");
 const startSelect = document.getElementById("start-note");
@@ -102,18 +105,22 @@ function showMode(next) {
   tabScale.className = si ? "" : "on";
   pageTitle.textContent = si ? "长丝" : "音阶音准";
   pageLead.textContent = si
-    ? "第一步练气息。先听钢琴，再用尽量一样的音高和音量，把「丝」唱长。"
+    ? "第一步练气息。用尽量一样的音高和音量，把「丝」唱长。音自己定。"
     : "先听钢琴示范音，再唱住。按你唱到的音高来判，不只看最准的一瞬。";
   setupHint.textContent = si
-    ? "用这个音起音。要唱出声音，不要只吹气。建议戴耳机。"
+    ? "唱出声音，不要只吹气。中途音高和音量尽量别变。"
     : "默认从 C3 唱到 C4。建议戴耳机。";
+  pitchField.hidden = si;
+  meterLow.textContent = si ? "比开始低" : "偏低";
+  meterMid.textContent = si ? "稳住" : "准";
+  meterHigh.textContent = si ? "比开始高" : "偏高";
   scalePreview.hidden = si;
   startBtn.textContent = si ? "开始长丝" : "开始音阶";
   volumeWrap.hidden = true;
   dots.hidden = si;
   resultCard.hidden = true;
   liveCard.hidden = true;
-  setStatus(si ? "点开始后，先听钢琴，再唱丝。" : "点开始后，浏览器会请求麦克风。");
+  setStatus(si ? "点开始后直接唱丝。" : "点开始后，浏览器会请求麦克风。");
 }
 
 function setStatus(text) {
@@ -373,7 +380,7 @@ function updateSiLive(report) {
   volumeFill.style.background = report.currentRatio < 0.6 || report.currentRatio > 1.5 ? "var(--warn)" : "var(--good)";
 }
 
-function showSiResult(report, targetFreq) {
+function showSiResult(report) {
   liveCard.hidden = true;
   resultCard.hidden = false;
   setupCard.hidden = false;
@@ -384,15 +391,12 @@ function showSiResult(report, targetFreq) {
     resultList.innerHTML = "";
     return;
   }
-  const note = nearestNote(report.anchorFreq).name;
-  const piano = report.pianoCents == null ? "" : `起音比钢琴 ${signedCents(report.pianoCents)}。`;
-  summaryLine.textContent = `丝唱了 ${formatSeconds(report.seconds)}。${report.volume}。${piano}`;
+  summaryLine.textContent = `丝唱了 ${formatSeconds(report.seconds)}。${report.volume}。`;
   resultList.innerHTML = [
-    `<li>起音 ${note}</li>`,
     `<li>音高中位偏离 ${signedCents(report.medianCents)}，最大 ${Math.abs(report.maxCents).toFixed(0)} 音分</li>`,
     `<li>结束时音量是起音的 ${report.endRatio.toFixed(1)} 倍</li>`,
   ].join("");
-  savePrefs({ lastSi: { ...report, targetFreq, at: Date.now() } });
+  savePrefs({ lastSi: { seconds: report.seconds, maxCents: report.maxCents, at: Date.now() } });
 }
 
 async function runLongSi() {
@@ -402,8 +406,6 @@ async function runLongSi() {
   dots.hidden = true;
   startBtn.hidden = true;
   stopBtn.hidden = false;
-  startSelect.disabled = true;
-  const targetFreq = midiToFreq(Number(startSelect.value));
   const samples = [];
   try {
     setStatus("正在打开麦克风…");
@@ -412,20 +414,15 @@ async function runLongSi() {
     loopRead();
     stepLabel.textContent = "气息 · 长丝";
     targetLabel.textContent = "丝";
-    heardLabel.textContent = "先听钢琴";
-    centsLabel.textContent = "偏差 —";
-    volumeFill.style.width = "0%";
-    setStatus("先听这个音，再按它唱丝。");
-    await playTone(targetFreq, REF_MS);
-    await wait(GAP_MS);
-    if (!running) return;
-    setStatus("唱丝。音高和音量尽量不要变，能多长就多长。");
     heardLabel.textContent = "请唱丝";
+    centsLabel.textContent = "先稳住起音";
+    volumeFill.style.width = "0%";
+    setStatus("唱丝。音高和音量尽量不要变，能多长就多长。");
     const started = performance.now();
     while (running && performance.now() - started < SI_MAX_MS) {
       const sample = { ...latest, t: performance.now() };
       samples.push(sample);
-      const report = analyzeLongSi(samples, targetFreq);
+      const report = analyzeLongSi(samples);
       updateSiLive(report);
       const waited = performance.now() - started;
       if (report.heard && performance.now() - report.lastT > SI_GAP_MS) break;
@@ -434,7 +431,7 @@ async function runLongSi() {
     }
     if (running) {
       setStatus("这一次结束。");
-      showSiResult(analyzeLongSi(samples, targetFreq), targetFreq);
+      showSiResult(analyzeLongSi(samples));
     } else {
       setStatus("已停止。");
       liveCard.hidden = true;
@@ -446,7 +443,6 @@ async function runLongSi() {
   } finally {
     running = false;
     cancelAnimationFrame(rafId);
-    startSelect.disabled = false;
     startBtn.hidden = false;
     stopBtn.hidden = true;
     volumeWrap.hidden = true;
